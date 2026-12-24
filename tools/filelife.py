@@ -165,6 +165,10 @@ trace_create_text_3="""
 int trace_create(struct pt_regs *ctx, struct mnt_idmap *idmap,
         struct inode *dir, struct dentry *dentry)
 """
+trace_create_text_4="""
+int trace_create(struct pt_regs *ctx, struct mnt_idmap *idmap,
+        struct dentry *dentry)
+"""
 
 trace_unlink_text_1="""
 int trace_unlink(struct pt_regs *ctx, struct inode *dir, struct dentry *dentry)
@@ -188,8 +192,14 @@ if debug or args.ebpf:
     if args.ebpf:
         exit()
 
-if BPF.kernel_struct_has_field(b'renamedata', b'new_mnt_idmap') == 1:
-    bpf_text = bpf_text.replace('TRACE_CREATE_FUNC', trace_create_text_3)
+# Linux 6.18 replaced renamedata's new_mnt_idmap with mnt_idmap, and 6.19
+# dropped the dir argument of vfs_create() (with struct delegated_inode)
+if BPF.kernel_struct_has_field(b'renamedata', b'new_mnt_idmap') == 1 or \
+        BPF.kernel_struct_has_field(b'renamedata', b'mnt_idmap') == 1:
+    if BPF.kernel_struct_has_field(b'delegated_inode', b'di_inode') == 1:
+        bpf_text = bpf_text.replace('TRACE_CREATE_FUNC', trace_create_text_4)
+    else:
+        bpf_text = bpf_text.replace('TRACE_CREATE_FUNC', trace_create_text_3)
     bpf_text = bpf_text.replace('TRACE_UNLINK_FUNC', trace_unlink_text_3)
 elif BPF.kernel_struct_has_field(b'renamedata', b'old_mnt_userns') == 1:
     bpf_text = bpf_text.replace('TRACE_CREATE_FUNC', trace_create_text_2)
